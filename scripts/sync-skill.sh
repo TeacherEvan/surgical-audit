@@ -74,37 +74,6 @@ if [ -z "$SKILL_NAME" ]; then
   SKILL_NAME="$(basename "$REPO_DIR")"
 fi
 
-# --- install targets (all 8 roots, relative to $HOME) --------------------------
-if [ -n "${SKILL_TARGETS:-}" ]; then
-  IFS=':' read -r -a TARGETS <<< "$SKILL_TARGETS"
-else
-  TARGETS=()
-  shopt -s nullglob
-  for cand in "$HOME/.hermes/skills/$SKILL_NAME" "$HOME"/.hermes/skills/*/"$SKILL_NAME"; do
-    rel_hermes="${cand#"$HOME/.hermes/skills/"}"
-    case "$rel_hermes" in
-      .*) continue ;;
-    esac
-    if [ -d "$cand" ] || [ -L "$cand" ]; then
-      TARGETS+=("${cand#"$HOME"/}")
-    fi
-  done
-  shopt -u nullglob
-  if [ "${#TARGETS[@]}" -eq 0 ]; then
-    TARGETS=(".hermes/skills/$SKILL_NAME")
-  fi
-
-  TARGETS+=(
-    ".config/opencode/skills/$SKILL_NAME"               # OpenCode
-    ".gemini/antigravity-cli/skills/$SKILL_NAME"        # Antigravity CLI
-    ".gemini/skills/$SKILL_NAME"                        # Gemini CLI
-    ".gemini/surgical/$SKILL_NAME"                      # Gemini CLI (bundle)
-    ".cursor/skills/$SKILL_NAME"                        # Cursor
-    ".copilot/skills/$SKILL_NAME"                       # Copilot
-    ".agents/skills/$SKILL_NAME"                        # Agents
-  )
-fi
-
 # --- de-duplicate by real path (both parent and leaf symlinks) -----------------
 resolve_target() {
   local full="$HOME/$1" parent base real_parent
@@ -127,6 +96,43 @@ resolve_target() {
     printf '%s/%s\n' "$parent" "$base"
   fi
 }
+
+# --- install targets (all 8 roots, relative to $HOME) --------------------------
+if [ -n "${SKILL_TARGETS:-}" ]; then
+  IFS=':' read -r -a TARGETS <<< "$SKILL_TARGETS"
+else
+  TARGETS=()
+  shopt -s nullglob
+  for cand in "$HOME/.hermes/skills/$SKILL_NAME" "$HOME"/.hermes/skills/*/"$SKILL_NAME"; do
+    rel_hermes="${cand#"$HOME/.hermes/skills/"}"
+    case "$rel_hermes" in
+      .*) continue ;;
+    esac
+    if [ -d "$cand" ] || [ -L "$cand" ]; then
+      TARGETS+=("${cand#"$HOME"/}")
+    fi
+  done
+  shopt -u nullglob
+  if [ "${#TARGETS[@]}" -eq 0 ]; then
+    TARGETS=(".hermes/skills/$SKILL_NAME")
+  fi
+
+  opencode_target=".config/opencode/skills/$SKILL_NAME"
+  if [ "$(resolve_target ".config/opencode/skills")" = "$(resolve_target ".hermes/skills")" ]; then
+    hermes_sub="${TARGETS[0]#".hermes/skills/"}"
+    opencode_target=".config/opencode/skills/$hermes_sub"
+  fi
+
+  TARGETS+=(
+    "$opencode_target"                                  # OpenCode
+    ".gemini/antigravity-cli/skills/$SKILL_NAME"        # Antigravity CLI
+    ".gemini/skills/$SKILL_NAME"                        # Gemini CLI
+    ".gemini/surgical/$SKILL_NAME"                      # Gemini CLI (bundle)
+    ".cursor/skills/$SKILL_NAME"                        # Cursor
+    ".copilot/skills/$SKILL_NAME"                       # Copilot
+    ".agents/skills/$SKILL_NAME"                        # Agents
+  )
+fi
 
 UNIQUE=()
 SEEN_REAL=()
@@ -216,20 +222,74 @@ is_included_asset() {
   return 1
 }
 
+has_archive_descendant() {
+  local dir="$1" found
+  found="$(find "$dir" -name '_archive*' -print -quit 2>/dev/null || true)"
+  [ -n "$found" ]
+}
+
+prune_excluded_entry() {
+  local entry="$1" base child cbase
+  base="$(basename "$entry")"
+  case "$base" in
+    _archive*|__pycache__|*.pyc|.DS_Store) return 0 ;;
+  esac
+  if [ -d "$entry" ] && [ ! -L "$entry" ] && has_archive_descendant "$entry"; then
+    shopt -s nullglob dotglob
+    local -a children=("$entry"/*)
+    shopt -u nullglob dotglob
+    if [ "${#children[@]}" -gt 0 ]; then
+      for child in "${children[@]}"; do
+        cbase="$(basename "$child")"
+        case "$cbase" in
+          _archive*|__pycache__|*.pyc|.DS_Store) continue ;;
+        esac
+        prune_excluded_entry "$child"
+      done
+    fi
+  else
+    rm -rf "$entry"
+    pruned=$((pruned + 1))
+  fi
+}
+
+find_unexpected_in_excluded() {
+  local entry="$1" rel_path="$2" base child cbase
+  base="$(basename "$entry")"
+  case "$base" in
+    _archive*|__pycache__|*.pyc|.DS_Store) return 0 ;;
+  esac
+  if [ -d "$entry" ] && [ ! -L "$entry" ] && has_archive_descendant "$entry"; then
+    shopt -s nullglob dotglob
+    local -a children=("$entry"/*)
+    shopt -u nullglob dotglob
+    if [ "${#children[@]}" -gt 0 ]; then
+      for child in "${children[@]}"; do
+        cbase="$(basename "$child")"
+        find_unexpected_in_excluded "$child" "$rel_path/$cbase"
+      done
+    fi
+  else
+    diffs+="unexpected in install: $rel_path"$'\n'
+  fi
+}
+
 prune_install() {
   local dest="$1" entry base s nm pruned=0
   shopt -s nullglob dotglob
-  for entry in "$dest"/*; do
-    base="$(basename "$entry")"
-    case "$base" in
-      _archive*|__pycache__|*.pyc|.DS_Store) continue ;;
-    esac
-    if ! is_included_asset "$base"; then
-      rm -rf "$entry"
-      pruned=$((pruned + 1))
-    fi
-  done
+  local -a top_entries=("$dest"/*)
   shopt -u nullglob dotglob
+  if [ "${#top_entries[@]}" -gt 0 ]; then
+    for entry in "${top_entries[@]}"; do
+      base="$(basename "$entry")"
+      case "$base" in
+        _archive*|__pycache__|*.pyc|.DS_Store) continue ;;
+      esac
+      if ! is_included_asset "$base"; then
+        prune_excluded_entry "$entry"
+      fi
+    done
+  fi
 
   if [ -d "$dest/scripts" ]; then
     for s in "${REPO_ONLY_SCRIPTS[@]}"; do
@@ -273,16 +333,19 @@ byte_compare() {
   done
 
   shopt -s nullglob dotglob
-  for entry in "$dest"/*; do
-    base="$(basename "$entry")"
-    case "$base" in
-      _archive*|__pycache__|*.pyc|.DS_Store) continue ;;
-    esac
-    if ! is_included_asset "$base"; then
-      diffs+="unexpected in install: $base"$'\n'
-    fi
-  done
+  local -a top_entries=("$dest"/*)
   shopt -u nullglob dotglob
+  if [ "${#top_entries[@]}" -gt 0 ]; then
+    for entry in "${top_entries[@]}"; do
+      base="$(basename "$entry")"
+      case "$base" in
+        _archive*|__pycache__|*.pyc|.DS_Store) continue ;;
+      esac
+      if ! is_included_asset "$base"; then
+        find_unexpected_in_excluded "$entry" "$base"
+      fi
+    done
+  fi
 
   if [ -d "$dest/scripts" ]; then
     for s in "${REPO_ONLY_SCRIPTS[@]}"; do
@@ -313,6 +376,18 @@ changed=0
 dirty=0
 missing=0
 failed=0
+
+legacy_cursor="$HOME/.cursor/skills/surgical-HermesDotHealth"
+if [ -z "${SKILL_TARGETS:-}" ] && { [ -e "$legacy_cursor" ] || [ -L "$legacy_cursor" ]; }; then
+  if [ "$MODE" = sync ]; then
+    rm -rf "$legacy_cursor"
+    printf '[PRUNE] removed legacy CamelCase .cursor/skills/surgical-HermesDotHealth\n'
+    changed=$((changed + 1))
+  elif [ "$MODE" = check ] || [ "$MODE" = verify ]; then
+    printf '[STALE] legacy CamelCase install present: .cursor/skills/surgical-HermesDotHealth\n'
+    dirty=$((dirty + 1))
+  fi
+fi
 
 for rel in "${TARGETS[@]}"; do
   dest="$HOME/$rel"
