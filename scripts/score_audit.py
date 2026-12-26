@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""score_audit.py (v3.0.0) — deterministic Pass-4 Health Score calculator.
+"""score_audit.py (v3.1.0) — deterministic Pass-4 Health Score calculator.
 
 Implements the exact Surgical Audit scoring formula documented in SKILL.md so
 the agent never performs floating-point scoring by hand:
@@ -31,7 +31,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 
 P0_WEIGHT = 18
 P1_WEIGHT = 8

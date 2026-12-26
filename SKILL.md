@@ -1,7 +1,7 @@
 ---
 name: surgical-audit
 description: "Use when auditing code read-only across 10 lenses, in MD."
-version: 3.0.0
+version: 3.1.0
 author: "TeacherEvan, Hermes Agent"
 license: MIT
 platforms: [linux, macos, windows]
@@ -115,6 +115,7 @@ Compute Health Score and Risk Level deterministically with `python3 -B <skill>/s
 3. **Land a green commit series** (`references/remediation-delivery.md`): one concern per commit, fix before assertion, prove every commit independently, enforce server-before-client contract order, and check repo change budgets (`convex codegen`/Prisma/Drizzle without deploy keys -> derive flags from existing columns instead of uncompilable schema edits). Turn ignored trust verdicts into explicit `needsReview` review states rather than deleting dispute evidence.
 4. **Verify deployed artefacts, not HTTP `200`:** check CI permissions/runs (`0s startup_failure` = CI never ran), platform deployment records, bundle hash comparison (remember sandbox builds emit different hashes for identical source — verify by grepping served JS bundles AND every `<link>` CSS `href`, searching both `::before` and `:before`), and simulate host ignore files (`.vercelignore`/`.dockerignore`) from `git archive` if cloud builds fail while local passes.
 5. **Host contention guard before any performance claim:** run `uptime` + `ps -eo pcpu,comm --sort=-pcpu | head` first (`references/runtime-probe-harness.md` §8); when noisy, report deterministic work counts and state wall-clock speed as unproven.
+6. **Open the deployed page in a browser once.** A hash match proves the bytes, not that the app boots: load the live URL, read the rendered state (menu counters, product cards, console) and only then call it shipped.
 
 ### Pass 5: Report Generation & Zero-Mutation Verification
 
@@ -125,8 +126,11 @@ Verify unchanged `tree_integrity_sha256` / `git status --porcelain`, synthesize 
 - **Health score saturation:** A repo with zero tests immediately loses 15 `P_test` points and docs-only skills drop rapidly on one P1; always report per-defect evidence alongside `$S_{\text{health}}$`.
 - **Build-artefact test ordering:** Tests checking `dist/*` or `public/sw.js` fail before running the build step; build before scoring test failures.
 - **Zero-mutation debris:** Never pollute audited checkouts with `__pycache__/`, `.mypy_cache/`, or `.ruff_cache/`; invoke `python3 -B` and write probe outputs to `/tmp` or scratch.
-- **Clean `conform.py` vs. working skill:** Metadata conformance does not prove scripts work or assertions catch real bugs.
+- **Clean `conform.py` vs. working skill:** Metadata conformance does not prove scripts work or assertions catch real bugs — nor that every path SKILL.md cites exists in the installed mirror (`tests/` is usually excluded by the repo mirror rule; a cited `references/` file can live in a sibling skill). Scan the cited paths, fix dangling pointers, and if a claimed unit test is absent, write it and run it (`node --test`) instead of trusting the prose.
 - **Order-dependent dedupe:** Dropping duplicate keys by "first encountered" creates query-order financial/scoring bugs; sort totally (`skew-corrected time -> _creationTime -> key`) and emit `needsReview` (`duplicate_key_conflict`) when payloads disagree.
+- **A stale local clone looks exactly like deployment drift.** Before reporting that live and repo disagree, `git fetch` and compare `HEAD..origin/<branch>` — another session or machine can push commits that the audit checkout never saw, and the live site is then AHEAD of the repo rather than off it. Fast-forward (`git pull --ff-only`) first, then audit what actually changed.
+- **Read suite totals from the current run, not from an older report.** Gate counts grow between audits (`N gates green`); copying `N/35` from the previous report produced a wrong count in the new one. Take the number from this run's own summary line (e.g. `GATE SUITE: PASS — all 36 gates green`) and fix the report if you already wrote the old number.
+- **Shipped-bundle vs source parity:** for Godot/Unity web exports the served `.pck` can predate source changes (a map/config change in `.gd` is NOT live until the project's gated export+deploy). Compare the bundle commit with the latest source commit touching the same feature; in Kiepie a `deploy_web.sh --apply` re-export was the fix. Also rerun the gate suite after pulling upstream commits: a literal-string assertion can go stale when a new product/vehicle is added (e.g. `kp-(lea|bigben)` vs `kp-(lea|bigben|evan)`), leaving main red.
 - **Single-file HTML invisibility:** `preflight_telemetry.py` scans code extensions, missing inline `<script>` inside standalone `index.html`; manually measure HTML LOC (`wc -l`), run DOM/style greps, compute WCAG contrast tokens, and include HTML LOC in the report metadata.
 
 ## Related Skills

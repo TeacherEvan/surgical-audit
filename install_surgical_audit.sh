@@ -18,7 +18,7 @@ set -euo pipefail
 HERMES_SKILL_DIR="${1:-${HOME}/.hermes/skills/surgical-audit}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "[install_surgical_audit] Installing Surgical Audit (v3.0.0) to:"
+echo "[install_surgical_audit] Installing Surgical Audit (v3.1.0) to:"
 echo "  ${HERMES_SKILL_DIR}"
 echo
 

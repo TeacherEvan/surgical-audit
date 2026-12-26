@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Canvas geometry probe for surgical-audit Pass 2.5 (v3.0.0).
+ * Canvas geometry probe for surgical-audit Pass 2.5 (v3.1.0).
  *
  * Reuses the pure, unit-tested stroke-gated hooks in canvas_probe_core.mjs:
  * geometry counters commit only on stroke()/strokeRect()/stroke(Path2D), so

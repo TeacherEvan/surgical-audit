@@ -1,5 +1,5 @@
 /**
- * canvas_probe_core.mjs (v3.0.0) — pure, browser-free Canvas geometry + hue core.
+ * canvas_probe_core.mjs (v3.1.0) — pure, browser-free Canvas geometry + hue core.
  *
  * Stroke-gated geometry: path segments are buffered per context (WeakMap) and
  * committed ONLY on stroke() / strokeRect() / stroke(Path2D). A rect() used for

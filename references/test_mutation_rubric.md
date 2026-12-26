@@ -30,6 +30,15 @@ When AI coding assistants write tests alongside implementation code, they system
    - *Diagnosis:* Where atomicity matters — IndexedDB transactions, database round-trips, HTTP requests, file handles — assert the *count* alongside the value (`assert.equal(txCount, 1)`). A split read can pair a key with the wrong record and then delete the wrong row without ever returning a value that looks wrong. Result-only tests cannot kill that mutant.
    - *Fix shape:* inject a counting stub (a fake `indexedDB` whose `transaction()` increments a counter and resolves requests in a microtask), then assert the count and the payload together. The stub costs ~30 lines and turns an invisible concurrency bug into a red test.
 
+**ShapeKeeper PayStack/PayPal Example:**
+
+- **PayPal rail:** Tier 2 — 17 transport-mock tests cover config, Orders v2, capture, webhook signature, idempotency, replay. M_kill ~60%.
+- **PayStack rail:** Tier 0 — 0 dedicated tests for verify, webhook, validate, license-store. M_kill 0%.
+- **Pricing rail:** Tier 1 — 10 tests cover anchor, display FX, zero-decimal, fail-closed. M_kill ~50%.
+- **Router rail:** Tier 0 — 5 basic tests. M_kill ~30%.
+
+**Overall M_kill ~35% (PayPal only).** PayStack rail is the critical gap.
+
 ---
 
 ## 1a. Regression Test Acceptance Gate

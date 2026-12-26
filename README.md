@@ -1,4 +1,4 @@
-# Surgical Audit (`v3.0.0`)
+# Surgical Audit (`v3.1.0`)
 
 **Deterministic, zero-mutation 10-Principal-Engineer code, visual-runtime, and document audit protocol across any stack.**
 

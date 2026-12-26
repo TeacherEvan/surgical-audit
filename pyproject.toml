@@ -1,6 +1,6 @@
 [project]
 name = "surgical-audit"
-version = "3.0.0"
+version = "3.1.0"
 description = "Zero-mutation 10-lens code, runtime-geometry, and document audit skill."
 requires-python = ">=3.10"
 license = { text = "MIT" }

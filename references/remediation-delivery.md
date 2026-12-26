@@ -150,6 +150,12 @@ Release order: (1) deploy the server/backend, (2) build and deploy the client, (
 
 ---
 
+## 3e. Deploy helpers that inject a secret key file must clean up idempotently
+
+When a deploy script writes a credential into the tree for the build (a Godot/Talo `settings.cfg`, an `.env`, a signing key) and restores a backup via an EXIT trap, guard the restore: `[ -f "$BAK" ] && mv -f "$BAK" "$TARGET"` and clear the variable afterwards. A non-idempotent `mv` that fires twice prints `mv: cannot stat …` and leaves the injected key in the working tree — the file is usually git-ignored, so `git status` stays clean and nobody notices. After any deploy run, check the key file is back to its offline default (grep for the JWT prefix, expect 0 matches) and reset it if not.
+
+---
+
 ## 4. Handle advisories the host volunteers, separately
 
 Pushes to some hosts echo pre-existing security advisories (Dependabot and friends). Triage rather than ignore or absorb:
@@ -170,3 +176,9 @@ End the turn with, in this order:
 3. The deployed-artefact verification: served-vs-built bundle hashes and the symbol counts — or, when the deploy failed, the platform's `readyState` plus the exact gate that stopped it, and what you need from the user to unblock it.
 4. What was deliberately **not** done — the queued follow-ups — so the user can prioritise them instead of discovering them later.
 5. Confirmation that the working tree is clean (nothing stashed, nothing uncommitted).
+
+---
+
+## 6. Unattended turns: commit locally, defer the push
+
+A turn started by a background-process notification has no human present, and the approval guard blocks remote writes (`git push`), `execute_code`, and sudo/heredoc script execution. Make the local commit, state in the close-out that the push is pending, and push on the next user turn (or ask the user to set `approvals.unattended_mode` if unattended pushes are wanted). Do not retry a blocked push through another command shape — the block is on the outcome, not the syntax.

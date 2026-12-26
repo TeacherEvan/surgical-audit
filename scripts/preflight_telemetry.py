@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""preflight_telemetry.py (v3.0.0) — Surgical Audit polyglot static scanner.
+"""preflight_telemetry.py (v3.1.0) — Surgical Audit polyglot static scanner.
 
 Zero-mutation, read-only repository telemetry for the surgical-audit skill.
 Scans a target directory and emits:
@@ -39,7 +39,7 @@ from typing import Any
 # Constants
 # ---------------------------------------------------------------------------
 
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 SARIF_SCHEMA_URL = "https://json.schemastore.org/sarif-2.1.0.json"
 
 GOD_FILE_LOC = 400
