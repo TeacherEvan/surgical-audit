@@ -201,3 +201,53 @@ def test_telemetry_schema_includes_line_fields(tmp_path: Path) -> None:
     rec = payload["files"][0]
     assert rec["silent_catch_lines"] == [4]
     assert isinstance(rec["hot_loop_lines"], list)
+
+
+def test_same_line_lua_functions_clamp_end_line(tmp_path: Path) -> None:
+    """Two functions on one line in .lua must emit end_line >= start_line >= 1."""
+    lua_file = tmp_path / "pair.lua"
+    lua_file.write_text(
+        "function a() return 1 end; function b() return 2 end\n",
+        encoding="utf-8",
+    )
+    payload = t.scan_directory(str(tmp_path))
+    schema = json.loads(
+        (SCHEMAS_DIR / "telemetry.schema.json").read_text(encoding="utf-8")
+    )
+    jsonschema.Draft202012Validator(schema).validate(payload)
+    funcs = payload["files"][0]["high_complexity_functions"]
+    assert len(funcs) == 2
+    for fn in funcs:
+        assert fn["start_line"] == 1
+        assert fn["end_line"] >= fn["start_line"] >= 1
+
+
+def test_jsx_tags_not_misread_as_regex_literals() -> None:
+    """JSX closing tags and self-closing tags must not consume following branches."""
+    closing_src = (
+        "export function W(a: boolean, b: boolean) {\n"
+        "  return <div><span>{a ? 1 : 0}</span><span>{b ? 2 : 0}</span></div>;\n"
+        "}\n"
+    )
+    assert t.analyze_polyglot_structure(closing_src, ".tsx")["cc"] == 3
+
+    self_closing_src = (
+        "export function W(a: boolean, b: boolean) {\n"
+        "  return <><Input fn={() => 1} /><span>{b ? 1 : 0}</span></>;\n"
+        "}\n"
+    )
+    assert t.analyze_polyglot_structure(self_closing_src, ".tsx")["cc"] == 2
+
+
+def test_angle_bracket_regex_literals_still_masked() -> None:
+    """Real regexes containing < or > must still mask cleanly."""
+    src = (
+        "const a = s.replace(/>/g, '&gt;');\n"
+        "const re = /</;\n"
+        "function after(x: boolean) { return x ? 1 : 0; }\n"
+    )
+    cleaned = t.strip_comments_and_strings(src, ".ts")
+    assert "function after" in cleaned
+    analysis = t.analyze_polyglot_structure(src, ".ts")
+    names = [f["name"] for f in analysis["high_complexity_functions"]]
+    assert "after" in names

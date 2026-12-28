@@ -15,7 +15,7 @@ Scans a target directory and emits:
   * Optional OASIS SARIF 2.1.0 output via `--sarif`
 
 Usage:
-    python3 preflight_telemetry.py <target_dir> [--out report.json] [--sarif]
+    python3 -B preflight_telemetry.py <target_dir> [--out report.json] [--sarif]
 
 All operations are read-only. No file under target_dir is ever created,
 edited, or deleted.
@@ -75,6 +75,21 @@ PRUNE_DIRS: frozenset[str] = frozenset(
 
 PYTHON_EXTENSIONS: frozenset[str] = frozenset({".py", ".pyw"})
 
+JS_REGEX_EXTENSIONS: frozenset[str] = frozenset(
+    {
+        ".ts",
+        ".tsx",
+        ".mts",
+        ".cts",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+        ".svelte",
+        ".vue",
+    }
+)
+
 BRACE_EXTENSIONS: frozenset[str] = frozenset(
     {
         ".ts",
@@ -112,7 +127,7 @@ BRANCH_OPERATORS = re.compile(r"(?<!\?)\?(?![.:?])|\?\?|&&|\|\|")
 
 POLYGLOT_FUNC_REGEX = re.compile(
     r"(?:(?:async\s+)?(?:function\s*\*?\s+|def\s+|func\s+|fn\s+|sub\s+)"
-    r"([A-Za-z_$][A-Za-z0-9_$]*)(?:<[^>]*>)?\s*[\((]"
+    r"([A-Za-z_$][A-Za-z0-9_$]*)(?:<[^>]*>)?\s*\("
     r"|(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*"
     r"(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][A-Za-z0-9_$]*)\s*=>)"
 )
@@ -254,6 +269,10 @@ def _regex_can_start(prev: str, source: str, i: int) -> bool:
         return True
     if prev in ("string", "regex"):
         return False
+    if prev == "<" and i > 0 and source[i - 1] == "<":
+        return False
+    if prev == "}" and i + 1 < len(source) and source[i + 1] == ">":
+        return False
     if prev in _REGEX_PREFIX_CHARS:
         return not (prev in "+-" and i >= 2 and source[i - 2] == prev)
     if prev in ")]" or prev.isalnum() or prev in "_$":
@@ -298,7 +317,11 @@ def _consume_regex(
 
 
 def _consume_template(
-    source: str, start: int, *, mask_strings: bool
+    source: str,
+    start: int,
+    *,
+    mask_strings: bool,
+    allow_regex: bool = True,
 ) -> tuple[list[str], int]:
     """Mask static template text while preserving ${...} code expressions."""
     out = [" " if mask_strings else "`"]
@@ -319,7 +342,11 @@ def _consume_template(
         if ch == "$" and i + 1 < n and source[i + 1] == "{":
             out.extend(("$", "{"))
             expr, i = _mask_c_segment(
-                source, i + 2, mask_strings=mask_strings, stop_on_rbrace=True
+                source,
+                i + 2,
+                mask_strings=mask_strings,
+                stop_on_rbrace=True,
+                allow_regex=allow_regex,
             )
             out.extend(expr)
             continue
@@ -353,17 +380,25 @@ def _consume_c_comment(source: str, i: int) -> tuple[list[str], int] | None:
 
 
 def _consume_c_literal(
-    source: str, i: int, ch: str, prev: str, *, mask_strings: bool
+    source: str,
+    i: int,
+    ch: str,
+    prev: str,
+    *,
+    mask_strings: bool,
+    allow_regex: bool = True,
 ) -> tuple[list[str], int, str] | None:
     """Consume a regex/quote/template literal at i, returning (out, i, prev)."""
-    if ch == "/" and _regex_can_start(prev, source, i):
+    if allow_regex and ch == "/" and _regex_can_start(prev, source, i):
         regex_out, j = _consume_regex(source, i, mask_strings=mask_strings)
         return regex_out, j, "regex"
     if ch in ("'", '"'):
         quote_out, j = _consume_quoted(source, i, ch, mask_strings=mask_strings)
         return quote_out, j, "string"
     if ch == "`":
-        tpl_out, j = _consume_template(source, i, mask_strings=mask_strings)
+        tpl_out, j = _consume_template(
+            source, i, mask_strings=mask_strings, allow_regex=allow_regex
+        )
         return tpl_out, j, "string"
     return None
 
@@ -374,6 +409,7 @@ def _mask_c_segment(
     *,
     mask_strings: bool,
     stop_on_rbrace: bool = False,
+    allow_regex: bool = True,
 ) -> tuple[list[str], int]:
     """Mask C-style comments/strings/regex/templates, preserving line numbers."""
     out: list[str] = []
@@ -396,7 +432,9 @@ def _mask_c_segment(
             chunk, i = comment
             out.extend(chunk)
             continue
-        literal = _consume_c_literal(source, i, ch, prev, mask_strings=mask_strings)
+        literal = _consume_c_literal(
+            source, i, ch, prev, mask_strings=mask_strings, allow_regex=allow_regex
+        )
         if literal is not None:
             chunk, i, prev = literal
             out.extend(chunk)
@@ -408,9 +446,11 @@ def _mask_c_segment(
     return out, i
 
 
-def _strip_c_style(source: str, *, mask_strings: bool) -> str:
+def _strip_c_style(source: str, *, mask_strings: bool, allow_regex: bool = True) -> str:
     """Strip // and /* */ comments, strings, regex and templates keeping newlines."""
-    out, _ = _mask_c_segment(source, 0, mask_strings=mask_strings)
+    out, _ = _mask_c_segment(
+        source, 0, mask_strings=mask_strings, allow_regex=allow_regex
+    )
     return "".join(out)
 
 
@@ -497,7 +537,9 @@ def strip_comments(source: str, ext: str) -> str:
         return _strip_hash_or_lua(source, "--", mask_strings=False)
     if ext in SFC_EXTENSIONS:
         source = _extract_sfc_scripts(source)
-    return _strip_c_style(source, mask_strings=False)
+    return _strip_c_style(
+        source, mask_strings=False, allow_regex=(ext in JS_REGEX_EXTENSIONS)
+    )
 
 
 def strip_comments_and_strings(source: str, ext: str) -> str:
@@ -510,7 +552,9 @@ def strip_comments_and_strings(source: str, ext: str) -> str:
         return _strip_hash_or_lua(source, "--", mask_strings=True)
     if ext in SFC_EXTENSIONS:
         source = _extract_sfc_scripts(source)
-    return _strip_c_style(source, mask_strings=True)
+    return _strip_c_style(
+        source, mask_strings=True, allow_regex=(ext in JS_REGEX_EXTENSIONS)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -817,7 +861,7 @@ def analyze_polyglot_structure(source: str, ext: str = ".ts") -> dict[str, Any]:
                 if idx + 1 < len(matches)
                 else len(lines)
             )
-            end_idx = min(next_start - 1, start_idx + 119)
+            end_idx = max(start_idx, min(next_start - 1, start_idx + 119))
             snippet = "\n".join(lines[start_idx : end_idx + 1])
         fn_loc = max(1, end_idx - start_idx + 1)
         cc_est = 1 + count_polyglot_branches(snippet)
