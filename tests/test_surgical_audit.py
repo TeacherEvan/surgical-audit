@@ -576,3 +576,19 @@ def test_sync_skill_check_sync_verify_in_isolated_home(tmp_path: Path) -> None:
     )
     assert res_verify.returncode == 0, res_verify.stdout + res_verify.stderr
     shutil.rmtree(tmp_path / ".hermes", ignore_errors=True)
+
+
+def test_pytest_python_uses_augmented_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """_pytest_python must resolve pytest via the augmented PATH."""
+    run_ci = _load_script("run-ci-locally")
+    seen: dict[str, Any] = {}
+
+    def fake_which(cmd: str, path: str | None = None) -> str | None:
+        seen["cmd"] = cmd
+        seen["path"] = path
+        return None
+
+    monkeypatch.setattr(run_ci.shutil, "which", fake_which)
+    assert run_ci._pytest_python() is None
+    assert seen["cmd"] == "pytest"
+    assert seen["path"]

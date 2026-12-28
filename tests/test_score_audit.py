@@ -223,3 +223,16 @@ def test_cli_explicit_json_flag_validates_against_schema() -> None:
     )
     jsonschema.Draft202012Validator(schema).validate(payload)
     assert payload["s_health"] == 85
+
+
+def test_resolve_loc_rejects_non_integer_effective_loc(tmp_path: Path) -> None:
+    """Non-integer effective_loc_total (null/float/string/bool) must be rejected."""
+    import argparse
+
+    scorer = _load_scorer()
+    telemetry = tmp_path / "telemetry.json"
+    for bad in (None, 1.5, "100", True):
+        telemetry.write_text(json.dumps({"effective_loc_total": bad}), encoding="utf-8")
+        ns = argparse.Namespace(telemetry=str(telemetry), loc=None, html_loc=0)
+        with pytest.raises(ValueError):
+            scorer._resolve_loc(ns)

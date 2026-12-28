@@ -253,3 +253,18 @@ def test_text_report_includes_dead_barrels_and_updated_footer(tmp_path: Path) ->
     assert "DEAD BARRELS (1)" in proc.stdout
     assert "src/index.ts" in proc.stdout
     assert "barrels and dynamic access are not followed" not in proc.stdout
+
+
+def test_regex_can_start_after_single_operator() -> None:
+    """`a + /['"]/` is a regex division disambiguator, not a `++` operator."""
+    import importlib.util
+    from types import ModuleType
+
+    path = SCRIPTS_DIR / "dead_export_sweep.py"
+    spec = importlib.util.spec_from_file_location("sa_dead_export_sweep_t", path)
+    assert spec is not None and spec.loader is not None
+    mod: ModuleType = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod._regex_can_start("+", "a + /['\"]/", 4) is True
+    assert mod._regex_can_start("-", "a - /x/", 4) is True
+    assert mod._regex_can_start("+", "a ++ /x/", 5) is False

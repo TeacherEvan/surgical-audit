@@ -97,7 +97,7 @@ def _resolve_loc(args: argparse.Namespace) -> int:
         if not isinstance(data, dict) or "effective_loc_total" not in data:
             raise ValueError("telemetry JSON lacks effective_loc_total")
         raw_loc = data["effective_loc_total"]
-        if isinstance(raw_loc, bool):
+        if isinstance(raw_loc, bool) or not isinstance(raw_loc, int):
             raise ValueError("telemetry effective_loc_total must be an integer")
         base = int(raw_loc)
     elif args.loc is not None:

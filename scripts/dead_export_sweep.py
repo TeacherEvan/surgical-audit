@@ -226,7 +226,7 @@ def _regex_can_start(prev: str, text: str, i: int) -> bool:
     if prev == "}" and i + 1 < len(text) and text[i + 1] == ">":
         return False
     if prev in _REGEX_PREFIX_CHARS:
-        return not (prev in "+-" and i >= 2 and text[i - 2] == prev)
+        return not (prev in "+-" and text[:i].rstrip().endswith(prev * 2))
     if prev in ")]" or prev.isalnum() or prev in "_$":
         return bool(_REGEX_KEYWORD_RE.search(text[max(0, i - 16) : i]))
     return False

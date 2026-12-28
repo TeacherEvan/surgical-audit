@@ -53,7 +53,7 @@ def _augmented_path(base_path: str | None = None) -> str:
 
 def _pytest_python() -> pathlib.Path | None:
     """Return the Python interpreter colocated with the pytest CLI, if any."""
-    pytest_bin = shutil.which("pytest")
+    pytest_bin = shutil.which("pytest", path=_augmented_path())
     if pytest_bin is None:
         return None
     probe_dir = pathlib.Path(pytest_bin).resolve().parent
