@@ -29,35 +29,52 @@ const PW = process.env.PLAYWRIGHT_MODULE || 'playwright';
 const positional = [];
 const clicks = [];
 let viewport = { width: 1440, height: 900 };
-let probeMs = process.env.PROBE_MS !== undefined ? Number(process.env.PROBE_MS) : 6500;
+let probeMs =
+  process.env.PROBE_MS !== undefined
+    ? (process.env.PROBE_MS.trim() === '' ? NaN : Number(process.env.PROBE_MS))
+    : 6500;
 let wcag = false;
 
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 1) {
   const a = argv[i];
   if (a === '--click') {
+    if (i + 1 >= argv.length || argv[i + 1] === '') {
+      console.error('error: --click requires a selector argument');
+      process.exit(2);
+    }
     clicks.push(argv[i + 1]);
     i += 1;
   } else if (a === '--viewport') {
     const m = /^(\d+)x(\d+)$/.exec(argv[i + 1] || '');
-    if (!m) {
-      console.error('error: --viewport expects WxH (e.g. 1280x720)');
+    const width = m ? Number(m[1]) : 0;
+    const height = m ? Number(m[2]) : 0;
+    if (!m || width < 1 || height < 1) {
+      console.error('error: --viewport expects WxH with positive integers (e.g. 1280x720)');
       process.exit(2);
     }
-    viewport = { width: Number(m[1]), height: Number(m[2]) };
+    viewport = { width, height };
     i += 1;
   } else if (a === '--probe-ms') {
-    probeMs = Number(argv[i + 1]);
+    const raw = argv[i + 1];
+    probeMs = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
     i += 1;
   } else if (a === '--wcag') {
     wcag = true;
+  } else if (a.startsWith('-')) {
+    console.error(`error: unknown option: ${a}`);
+    console.error('usage: node canvas_geometry_probe.mjs <url> [thresholdPx>=0] [hueCanvasSelector] [--click S] [--viewport WxH] [--probe-ms N] [--wcag]');
+    process.exit(2);
   } else {
     positional.push(a);
   }
 }
 
 const URL = positional[0];
-const THRESH = positional[1] !== undefined ? Number(positional[1]) : 300;
+const THRESH =
+  positional[1] !== undefined
+    ? (positional[1].trim() === '' ? NaN : Number(positional[1]))
+    : 300;
 const HUE_SELECTOR = positional[2] || null;
 
 if (!URL || !Number.isFinite(THRESH) || THRESH < 0) {
@@ -163,7 +180,11 @@ try {
         }
       }
       let focusObscured = false;
-      const focusable = document.querySelector('button, a[href], input, [tabindex]');
+      const focusable = interactive.find((el) => {
+        if (el.disabled || el.getAttribute('tabindex') === '-1') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
       if (focusable) {
         focusable.focus();
         const r = focusable.getBoundingClientRect();

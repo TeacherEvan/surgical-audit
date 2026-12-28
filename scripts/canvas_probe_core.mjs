@@ -145,11 +145,14 @@ export function installCanvasGeometryHook(ctxProto, Path2DCtor, threshold, store
 
   ctxProto.stroke = function (path) {
     const id = ctxId(this);
-    if (path && path2DSegments.has(path)) {
-      for (const seg of path2DSegments.get(path).segments) {
-        const a = mapPt(this, seg.p0.x, seg.p0.y);
-        const b = mapPt(this, seg.p1.x, seg.p1.y);
-        commitSegment(id, Math.abs(b.x - a.x), Math.abs(b.y - a.y), seg.isRectEdge);
+    if (arguments.length > 0 && path !== undefined) {
+      const pState = path && path2DSegments.get(path);
+      if (pState) {
+        for (const seg of pState.segments) {
+          const a = mapPt(this, seg.p0.x, seg.p0.y);
+          const b = mapPt(this, seg.p1.x, seg.p1.y);
+          commitSegment(id, Math.abs(b.x - a.x), Math.abs(b.y - a.y), seg.isRectEdge);
+        }
       }
     } else {
       const state = pendingByCtx.get(this);
@@ -182,37 +185,61 @@ export function installCanvasGeometryHook(ctxProto, Path2DCtor, threshold, store
 
   if (Path2DCtor && Path2DCtor.prototype) {
     const pProto = Path2DCtor.prototype;
-    const pMove = pProto.moveTo;
-    const pLine = pProto.lineTo;
-    const pRect = pProto.rect;
-    pProto.moveTo = function (x, y) {
-      getPending(path2DSegments, this).cursor = { startX: x, startY: y, x, y };
-      return pMove.call(this, x, y);
+    if (typeof pProto.moveTo === 'function') {
+      const pMove = pProto.moveTo;
+      pProto.moveTo = function (x, y) {
+        getPending(path2DSegments, this).cursor = { startX: x, startY: y, x, y };
+        return pMove.call(this, x, y);
+      };
+    }
+    const hookPathSegment = (name, coordSelector) => {
+      if (typeof pProto[name] !== 'function') return;
+      const origFn = pProto[name];
+      pProto[name] = function (...args) {
+        const [x, y] = coordSelector(args);
+        const st = getPending(path2DSegments, this);
+        if (st.cursor) {
+          pushEdge(st, { x: st.cursor.x, y: st.cursor.y }, { x, y });
+          st.cursor.x = x;
+          st.cursor.y = y;
+        } else {
+          st.cursor = { startX: x, startY: y, x, y };
+        }
+        return origFn.apply(this, args);
+      };
     };
-    pProto.lineTo = function (x, y) {
-      const st = getPending(path2DSegments, this);
-      if (st.cursor) {
-        pushEdge(st, { x: st.cursor.x, y: st.cursor.y }, { x, y });
-        st.cursor.x = x;
-        st.cursor.y = y;
-      } else {
+    hookPathSegment('lineTo', (a) => [a[0], a[1]]);
+    hookPathSegment('quadraticCurveTo', (a) => [a[2], a[3]]);
+    hookPathSegment('bezierCurveTo', (a) => [a[4], a[5]]);
+    if (typeof pProto.closePath === 'function') {
+      const pClose = pProto.closePath;
+      pProto.closePath = function () {
+        const st = path2DSegments.get(this);
+        if (st && st.cursor) {
+          const target = { x: st.cursor.startX, y: st.cursor.startY };
+          pushEdge(st, { x: st.cursor.x, y: st.cursor.y }, target);
+          st.cursor.x = target.x;
+          st.cursor.y = target.y;
+        }
+        return pClose.call(this);
+      };
+    }
+    if (typeof pProto.rect === 'function') {
+      const pRect = pProto.rect;
+      pProto.rect = function (x, y, w, h) {
+        const st = getPending(path2DSegments, this);
+        const p0 = { x, y };
+        const p1 = { x: x + w, y };
+        const p2 = { x: x + w, y: y + h };
+        const p3 = { x, y: y + h };
+        pushEdge(st, p0, p1, true);
+        pushEdge(st, p1, p2, true);
+        pushEdge(st, p2, p3, true);
+        pushEdge(st, p3, p0, true);
         st.cursor = { startX: x, startY: y, x, y };
-      }
-      return pLine.call(this, x, y);
-    };
-    pProto.rect = function (x, y, w, h) {
-      const st = getPending(path2DSegments, this);
-      const p0 = { x, y };
-      const p1 = { x: x + w, y };
-      const p2 = { x: x + w, y: y + h };
-      const p3 = { x, y: y + h };
-      pushEdge(st, p0, p1, true);
-      pushEdge(st, p1, p2, true);
-      pushEdge(st, p2, p3, true);
-      pushEdge(st, p3, p0, true);
-      st.cursor = { startX: x, startY: y, x, y };
-      return pRect.call(this, x, y, w, h);
-    };
+        return pRect.call(this, x, y, w, h);
+      };
+    }
   }
 }
 

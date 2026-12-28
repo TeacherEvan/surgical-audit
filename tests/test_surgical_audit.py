@@ -356,7 +356,14 @@ def test_canvas_probe_syntax_cli_errors_and_schema() -> None:
     )
     assert syntax.returncode == 0, syntax.stderr
 
-    for bad_args in ([], ["http://127.0.0.1:9", "-10"]):
+    for bad_args in (
+        [],
+        ["http://127.0.0.1:9", "-10"],
+        ["http://127.0.0.1:9", "--viewport", "0x720"],
+        ["http://127.0.0.1:9", "--unknown-flag"],
+        ["http://127.0.0.1:9", "--probe-ms", ""],
+        ["http://127.0.0.1:9", "--click"],
+    ):
         proc = subprocess.run(
             ["node", str(probe), *bad_args],
             capture_output=True,

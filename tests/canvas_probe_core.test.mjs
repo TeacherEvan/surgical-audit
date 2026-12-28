@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  HUE_BAND_NAMES,
   computeHueHistogram,
   installCanvasGeometryHook,
   summarizeGeometry,
@@ -102,4 +103,75 @@ test('multi-canvas WeakMap isolates contexts and hue histogram classifies bands'
   assert.equal(hist.vivid, 2);
   assert.equal(hist.hueBands.red, 50);
   assert.equal(hist.hueBands.cyan, 50);
+});
+
+test('stroke(untrackedPath2D) does not commit pending context segments', () => {
+  const { FakeCtx, FakePath2D, store } = makeEnv(300);
+  const ctx = new FakeCtx('iso');
+  ctx.beginPath();
+  ctx.rect(0, 0, 1440, 900);
+  ctx.clip();
+  ctx.stroke(new FakePath2D());
+  assert.deepEqual(summarizeGeometry(store), {});
+});
+
+test('Path2D quadraticCurveTo, bezierCurveTo, and closePath commit under transform', () => {
+  class FakeCtx {
+    constructor(id, scaleX = 1) {
+      this.canvas = { id };
+      this._sx = scaleX;
+    }
+    getTransform() { return { a: this._sx, b: 0, c: 0, d: 1, e: 0, f: 0 }; }
+    beginPath() {} closePath() {} moveTo() {} lineTo() {}
+    quadraticCurveTo() {} bezierCurveTo() {} rect() {}
+    stroke() {} strokeRect() {}
+  }
+  class RichPath2D {
+    moveTo() {} lineTo() {} quadraticCurveTo() {}
+    bezierCurveTo() {} closePath() {} rect() {}
+  }
+  const store = {};
+  installCanvasGeometryHook(FakeCtx.prototype, RichPath2D, 300, store);
+  const ctx = new FakeCtx('curves', 2);
+  const path = new RichPath2D();
+  path.moveTo(0, 0);
+  path.quadraticCurveTo(50, 0, 100, 0); // 200px scaled
+  path.bezierCurveTo(150, 0, 200, 0, 300, 0); // 400px scaled
+  path.closePath(); // 600px scaled back to (0,0)
+  ctx.stroke(path);
+  const s = summarizeGeometry(store).curves;
+  assert.equal(s.segments, 3);
+  assert.equal(s.longCount, 2);
+  assert.equal(s.longest, 600);
+});
+
+test('serialized initScript is self-contained and executes without ReferenceError', () => {
+  const initScript = `
+    const HUE_BAND_NAMES = ${JSON.stringify(HUE_BAND_NAMES)};
+    const computeHueHistogram = ${computeHueHistogram.toString()};
+    const summarizeGeometry = ${summarizeGeometry.toString()};
+    const installCanvasGeometryHook = ${installCanvasGeometryHook.toString()};
+    const store = {};
+    class FakeCtx {
+      constructor() { this.canvas = { id: 'ser' }; }
+      getTransform() { return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; }
+      beginPath() {} closePath() {} moveTo() {} lineTo() {}
+      quadraticCurveTo() {} bezierCurveTo() {} rect() {}
+      stroke() {} strokeRect() {}
+    }
+    class FakePath2D {
+      moveTo() {} lineTo() {} quadraticCurveTo() {}
+      bezierCurveTo() {} closePath() {} rect() {}
+    }
+    installCanvasGeometryHook(FakeCtx.prototype, FakePath2D, 300, store);
+    const ctx = new FakeCtx();
+    ctx.strokeRect(0, 0, 500, 10);
+    return {
+      geom: summarizeGeometry(store),
+      hue: computeHueHistogram(new Uint8ClampedArray([255, 0, 0, 255])),
+    };
+  `;
+  const result = new Function(initScript)();
+  assert.equal(result.geom.ser.longest, 500);
+  assert.equal(result.hue.hueBands.red, 100);
 });
