@@ -13,7 +13,7 @@ metadata:
     related_skills: [surgical-investigation, surgical-implementation, surgical-hermesdothealth, surgical-orchestration]
 ---
 
-# Surgical Audit (v3.0 — Principal-10 Polyglot Multi-Pass Architecture)
+# Surgical Audit (v3.1.0 — Principal-10 Polyglot Multi-Pass Architecture)
 
 ## Overview
 

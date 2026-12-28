@@ -15,7 +15,7 @@ Detect it in three passes, cheapest first.
 ### 1a. Dead-export sweep
 
 ```bash
-python3 <skill>/scripts/dead_export_sweep.py <repo> --src src
+python3 -B <skill>/scripts/dead_export_sweep.py <repo> --src src
 ```
 
 A whole engagement module — combo levels, power-up table, milestone list, near-miss messages — returning zero external references is the tell. These modules type-check, may own a green test suite, and never execute.

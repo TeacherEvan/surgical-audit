@@ -4,14 +4,14 @@ Agent instructions for working inside the `surgical-audit` skill repository.
 
 ## Project Overview
 
-- **Skill:** `surgical-audit` (`v2.4.0`) — zero-mutation 10-lens code & visual audit methodology with deterministic polyglot telemetry, dead-export sweeps, Playwright canvas geometry probes, SARIF 2.1.0 output, and Draft 2020-12 JSON schemas.
+- **Skill:** `surgical-audit` (`v3.1.0`) — zero-mutation 10-lens code & visual audit methodology with deterministic polyglot telemetry, dead-export sweeps, Playwright canvas geometry probes, deterministic health scoring (`score_audit.py`), SARIF 2.1.0 output, and Draft 2020-12 JSON schemas.
 - **Layout:**
   - `SKILL.md` — concise entrypoint manifest & Pass 1–5 procedure (`<= 250` lines).
   - `references/` — detailed pass protocols (`stack_failure_matrices.md`, `test_mutation_rubric.md`, `runtime-probe-harness.md`, `remediation-delivery.md`, `engagement-and-game-feel-audit.md`, `document-audit.md`).
-  - `scripts/` — runtime CLI probes (`preflight_telemetry.py`, `dead_export_sweep.py`, `canvas_geometry_probe.mjs`) and repo tooling (`conform.py`, `sync-skill.sh`).
+  - `scripts/` — runtime CLI probes (`preflight_telemetry.py`, `dead_export_sweep.py`, `score_audit.py`, `canvas_probe_core.mjs`, `canvas_geometry_probe.mjs`) and repo tooling (`conform.py`, `sync-skill.sh`, `run-ci-locally.py`).
   - `templates/` — Markdown (`report.md`) and SARIF 2.1.0 (`report.sarif`) deliverables.
   - `schemas/` — JSON Schema Draft `2020-12` contracts with `"unevaluatedProperties": false`.
-  - `tests/` — `pytest` test suite verifying telemetry accuracy, dead-export detection, schema compliance, conformance, zero PII, and mirror syncing.
+  - `tests/` — `pytest` and `node --test` suites verifying telemetry accuracy, dead-export detection, health scoring, canvas probe hooks, schema compliance, conformance, zero PII, and mirror syncing.
   - `docs/adr/` — architectural decision records.
 
 ## Non-Negotiable Constraints
@@ -31,7 +31,7 @@ Agent instructions for working inside the `surgical-audit` skill repository.
 6. `pytest -o cache_dir=/tmp/pytest_cache_sa -v tests/` (100% pass, `0` skipped)
 7. `shellcheck -x install_surgical_audit.sh scripts/sync-skill.sh`
 8. `yamllint --strict .github/workflows/skill-ci.yml`
-9. `node --check scripts/canvas_geometry_probe.mjs`
+9. `node --check scripts/canvas_geometry_probe.mjs && node --check scripts/canvas_probe_core.mjs && node --test tests/canvas_probe_core.test.mjs`
 10. `check-jsonschema --check-metaschema schemas/*.schema.json`
 11. `markdownlint --disable MD013 -- *.md references/*.md templates/*.md docs/adr/*.md`
 12. `bash scripts/sync-skill.sh verify`

@@ -6,14 +6,14 @@ Use during **Pass 2.5 (Live Geometry Probe)** when the defect is visual: lines a
 
 ## 1. Scope the preflight scan for focus and speed
 
-`scripts/preflight_telemetry.py <repo-root>` automatically prunes standard vendored and cache trees (`.git`, `node_modules`, `dist`, `build`, `.next`, `.turbo`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache`, `venv`, `.venv`) and reports `skipped_dirs_count`. On huge monorepos with additional generated assets or media fixtures, scan the application source subtree or emit SARIF directly:
+`scripts/preflight_telemetry.py <repo-root>` automatically prunes standard vendored and cache trees (`.git`, `node_modules`, `dist`, `build`, `.next`, `.turbo`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache`, `venv`, `.venv`, `target`, `vendor`, `.svelte-kit`, `.nuxt`, `coverage`, `out`, `.cache`, `storybook-static`) and reports `skipped_dirs_count`. On huge monorepos with additional generated assets or media fixtures, scan the application source subtree or emit SARIF directly:
 
 ```bash
 # Preferred: scan the source subtree for focused telemetry
-python3 <skill>/scripts/preflight_telemetry.py src --out /tmp/telemetry.json
+python3 -B <skill>/scripts/preflight_telemetry.py src --out /tmp/telemetry.json
 
 # Whole-tree scan exporting SARIF 2.1.0 for CI / static-analysis consumption
-python3 <skill>/scripts/preflight_telemetry.py . --sarif --out /tmp/telemetry.sarif
+python3 -B <skill>/scripts/preflight_telemetry.py . --sarif --out /tmp/telemetry.sarif
 ```
 
 A subtree digest still satisfies invariant #2 as long as you digest the exact same subtree before and after.
@@ -42,7 +42,7 @@ curl -s "$URL/renderer/effects.js" | grep -c "drawSubtleGridPattern"   # 2 = bef
 
 ## 3. Hook Canvas 2D geometry instead of comparing screenshots
 
-Screenshots prove *something* changed; segment counts prove the artefact is gone. Install the hook before page scripts run, using Playwright's `addInitScript`, wrapping `beginPath`, `closePath`, `moveTo`, `lineTo`, `quadraticCurveTo`, `bezierCurveTo`, `rect`, and `strokeRect` with a per-context `WeakMap` (`lastByCtx`), per-canvas ID assignment (`canvasIds` `WeakMap`), and `this.getTransform()` CSS-pixel coordinate mapping.
+Screenshots prove *something* changed; segment counts prove the artefact is gone. Install the hook before page scripts run, using Playwright's `addInitScript`, wrapping `beginPath`, `closePath`, `moveTo`, `lineTo`, `quadraticCurveTo`, `bezierCurveTo`, `rect`, `stroke`, and `strokeRect` (plus `Path2D.prototype`). Buffer path segments per context/path in `pendingByCtx` and `path2DSegments` `WeakMap`s, commit counts only on `stroke()` / `strokeRect()`, assign per-canvas IDs (`canvasIds` `WeakMap`), and map coordinates via `this.getTransform()`.
 
 Rules that keep the probe honest:
 

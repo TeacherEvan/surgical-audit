@@ -6,7 +6,7 @@
       "tool": {
         "driver": {
           "name": "surgical-audit-preflight",
-          "version": "2.4.0",
+          "version": "3.1.0",
           "informationUri": "https://github.com/TeacherEvan/surgical-audit",
           "rules": [
             {
@@ -79,7 +79,7 @@
           "ruleIndex": 2,
           "level": "error",
           "message": {
-            "text": "sample/module.py contains 1 silent catch handler(s)."
+            "text": "sample/module.py:12 silent catch handler swallows errors."
           },
           "locations": [
             {
@@ -93,10 +93,7 @@
                 }
               }
             }
-          ],
-          "properties": {
-            "silent_catches": 1
-          }
+          ]
         }
       ]
     }
