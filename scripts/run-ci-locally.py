@@ -30,8 +30,25 @@ LOCAL_CLI_TOOLS = (
     "shellcheck",
     "yamllint",
     "check-jsonschema",
+    "node",
+    "markdownlint",
 )
 PYTHON_MODULES = ("yaml", "jsonschema")
+
+
+def _augmented_path(base_path: str | None = None) -> str:
+    """Return PATH prepended with standard local tool bin directories."""
+    extra_bins = (
+        os.path.expanduser("~/.local/bin"),
+        os.path.expanduser("~/.npm-global/bin"),
+        "/home/linuxbrew/.linuxbrew/bin",
+    )
+    current = os.environ.get("PATH", "") if base_path is None else base_path
+    path_parts = [p for p in current.split(os.pathsep) if p]
+    for bin_dir in reversed(extra_bins):
+        if os.path.isdir(bin_dir) and bin_dir not in path_parts:
+            path_parts.insert(0, bin_dir)
+    return os.pathsep.join(path_parts)
 
 
 def _pytest_python() -> pathlib.Path | None:
@@ -48,7 +65,8 @@ def _pytest_python() -> pathlib.Path | None:
 
 def _tool_environment_ready() -> bool:
     """Return True when required CLI tools and runtime modules exist locally."""
-    if not all(shutil.which(cmd) for cmd in LOCAL_CLI_TOOLS):
+    search_path = _augmented_path()
+    if not all(shutil.which(cmd, path=search_path) for cmd in LOCAL_CLI_TOOLS):
         return False
     if all(importlib.util.find_spec(mod) is not None for mod in PYTHON_MODULES):
         return True
@@ -107,17 +125,7 @@ def _run_step(index: int, step: dict[str, Any], tools_ready: bool) -> bool:
         "python -m pytest", "pytest"
     )
     env = os.environ.copy()
-    extra_bins = [
-        os.path.expanduser("~/.local/bin"),
-        os.path.expanduser("~/.npm-global/bin"),
-        "/home/linuxbrew/.linuxbrew/bin",
-    ]
-    current_path = env.get("PATH", "")
-    path_parts = [p for p in current_path.split(os.pathsep) if p]
-    for bin_dir in reversed(extra_bins):
-        if os.path.isdir(bin_dir) and bin_dir not in path_parts:
-            path_parts.insert(0, bin_dir)
-    env["PATH"] = os.pathsep.join(path_parts)
+    env["PATH"] = _augmented_path(env.get("PATH"))
     env["PYTHONDONTWRITEBYTECODE"] = "1"
 
     proc = subprocess.run(
