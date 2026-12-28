@@ -14,9 +14,9 @@ Risk bands: CRITICAL (S<40 or P0>=2), HIGH (40<=S<=64 or P0==1),
 MODERATE (65<=S<=84 and P0==0), LOW (S>=85 and P0==0).
 
 Usage:
-    python3 score_audit.py --loc 1200 --p0 0 --p1 1 --p2 3 --p3 2 \
+    python3 -B score_audit.py --loc 1200 --p0 0 --p1 1 --p2 3 --p3 2 \
         --killed 7 --evaluated 8 [--json|--markdown] [--out report.json]
-    python3 score_audit.py --telemetry telemetry.json --html-loc 80 --p1 1
+    python3 -B score_audit.py --telemetry telemetry.json --html-loc 80 --p1 1
 
 Read-only and standard-library only. Output validates against
 schemas/audit-score.schema.json (Draft 2020-12, unevaluatedProperties: false).
@@ -96,12 +96,18 @@ def _resolve_loc(args: argparse.Namespace) -> int:
         data = json.loads(Path(args.telemetry).read_text(encoding="utf-8"))
         if not isinstance(data, dict) or "effective_loc_total" not in data:
             raise ValueError("telemetry JSON lacks effective_loc_total")
-        base = int(data["effective_loc_total"])
+        raw_loc = data["effective_loc_total"]
+        if isinstance(raw_loc, bool):
+            raise ValueError("telemetry effective_loc_total must be an integer")
+        base = int(raw_loc)
     elif args.loc is not None:
         base = int(args.loc)
     else:
         raise ValueError("provide --telemetry PATH or --loc N")
-    return base + int(args.html_loc)
+    html_loc = int(args.html_loc)
+    if base < 0 or html_loc < 0:
+        raise ValueError("LOC and --html-loc must be >= 0")
+    return base + html_loc
 
 
 def _markdown_report(score: dict[str, Any]) -> str:
@@ -147,7 +153,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--p3", type=int, default=0)
     parser.add_argument("--killed", type=int, default=0)
     parser.add_argument("--evaluated", type=int, default=0)
-    parser.add_argument(
+    output_group = parser.add_mutually_exclusive_group()
+    output_group.add_argument("--json", action="store_true", help="emit JSON (default)")
+    output_group.add_argument(
         "--markdown", action="store_true", help="emit Markdown instead of JSON"
     )
     parser.add_argument("--out", help="write output to this path")

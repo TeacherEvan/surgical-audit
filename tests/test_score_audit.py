@@ -170,3 +170,56 @@ def test_cli_missing_loc_and_bad_args_exit_two(tmp_path: Path) -> None:
         check=False,
     )
     assert negative.returncode == 2
+    conflict = subprocess.run(
+        [sys.executable, "-B", script, "--loc", "1000", "--json", "--markdown"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert conflict.returncode == 2
+    neg_html = subprocess.run(
+        [sys.executable, "-B", script, "--loc", "1000", "--html-loc", "-500"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert neg_html.returncode == 2
+    neg_loc = subprocess.run(
+        [sys.executable, "-B", script, "--loc", "-10", "--html-loc", "50"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert neg_loc.returncode == 2
+    bool_tel = tmp_path / "bool_telemetry.json"
+    bool_tel.write_text(json.dumps({"effective_loc_total": True}), encoding="utf-8")
+    bool_proc = subprocess.run(
+        [sys.executable, "-B", script, "--telemetry", str(bool_tel)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bool_proc.returncode == 2
+
+
+def test_cli_explicit_json_flag_validates_against_schema() -> None:
+    """--json is accepted and emits valid schema-conformant JSON."""
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(SCRIPTS_DIR / "score_audit.py"),
+            "--loc",
+            "1000",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout)
+    schema = json.loads(
+        (SCHEMAS_DIR / "audit-score.schema.json").read_text(encoding="utf-8")
+    )
+    jsonschema.Draft202012Validator(schema).validate(payload)
+    assert payload["s_health"] == 85
