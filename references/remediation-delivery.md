@@ -11,6 +11,7 @@ Use at the end of **Pass 4.5**, once the fixes pass their probes and the user as
 - **Run the repository's documented gate order verbatim** on the final tree — whatever its `AGENTS.md`/CI defines, in that order. Do not substitute a shorter personal gate, and do not skip the typecheck/e2e step because "only JS changed".
 - **Check installability before reading code.** Run the lockfile install first (`npm ci` / `uv sync --frozen` / `cargo fetch`). If it fails, no gate can run at all, so "the tests pass" is unknowable and every later observation is unverified. An `ERESOLVE`-style peer conflict is a P0 in its own right, not a footnote.
 - **Multiple independent red gates justify one atomic commit.** When install, lint, typecheck, tests and build each fail for unrelated reasons, no ordering makes an intermediate commit green. Land them together and name the reason in the body; several red commits poison `git bisect` worse than one honest atomic fix.
+- **A cache-digest gate lands after the commit that changes the assets.** If `CACHE_NAME` embeds the sha256 of the precached files, a digest computed before the feature edit is stale the moment the assets commit, so compute it **after** the final formatter pass (`prettier --write` on `index.html` or renamed files rewrites bytes and silently invalidates an earlier digest) and land `sw.js` plus its digest test as the next commit. Compute the digest from the `STATIC_ASSETS` array block only — a regex over the whole `sw.js` also captures `caches.match('./index.html')` in the fetch fallback and double-counts that asset. Once the gate exists, make each bump one command: a script (`npm run sw:bump`) that re-reads the `STATIC_ASSETS` block, hashes exactly as the test does and increments the version counter; editing non-precached files (docs, scripts, CI) never needs a bump.
 - **Never rewrite pushed history** to split a commit after the fact. Split before push, or accept one atomic commit and say so in the report.
 
 ---
@@ -65,6 +66,8 @@ gh run list --workflow=ci.yml --limit 5        # empty => it has never executed 
 ```
 
 A repo can carry a complete CI pipeline that has never run. That is how a red `main` sits unnoticed for weeks, and it invalidates any "CI will catch it" reasoning you were about to use.
+
+A run can also fail without a single step starting. Before reading a red run as a test failure, check `gh run view <id>` annotations: `The job was not started because your account is locked due to a billing issue.` (and `0s startup_failure` on scheduled runs) means the automation never executed. Report the external lock as the blocker and cite the local gate suite as the verification of record.
 
 ```bash
 # 2. Ask the platform, not the origin, what is live.
@@ -174,10 +177,19 @@ End the turn with, in this order:
 1. The commit range actually pushed (`<old>..<new>`) and the one-line subject of each commit.
 2. The gate table with real results, in the repository's documented order.
 3. The deployed-artefact verification: served-vs-built bundle hashes and the symbol counts — or, when the deploy failed, the platform's `readyState` plus the exact gate that stopped it, and what you need from the user to unblock it.
-4. What was deliberately **not** done — the queued follow-ups — so the user can prioritise them instead of discovering them later.
+4. What was deliberately **not** done — the queued follow-ups — so the user can prioritise them instead of discovering them later. Only list items that are genuinely out of scope or blocked: a finding whose fix blueprint is already written is not a follow-up, and an `OPEN (deferred)` row is the first thing a reviewer challenges. When a later pass closes a deferred row, update the original ledger row to `FIXED (see §N)` so the report never carries an OPEN row under a newer FIXED section. Never close a remediation pass with an OPEN P1/P2 that has a concrete blueprint — close it or name the concrete blocker (missing credential, needed product decision).
 5. Confirmation that the working tree is clean (nothing stashed, nothing uncommitted).
 
 ---
+
+## 5b. Commit each remediation batch as it goes green
+
+A remediation pass over a big audit spans dozens of files and far more tool calls than one turn allows. Do not hold every commit until the end of the pass: when the iteration budget runs out the tree is fully green and nothing is committed, so the work has to be redone or recovered by hand.
+
+- Commit as soon as one finding group (fix + its regression tests + focused suite) is green, keeping the one-concern-per-commit shape from §1.
+- Run the full documented gate suite once at the end of the pass. If a late batch breaks an earlier gate, fix forward with a new commit — never amend or rewrite commits that were already pushed.
+- If you must stop mid-pass, commit the green subset, name the finding IDs still open, and say what remains. Never end the turn with a green working tree and no commit.
+- A first-pass audit report may legitimately close with OPEN rows carrying blueprints; a remediation pass may not. Before answering, every P1/P2 is either fixed (with its row updated to `FIXED (see §N)`) or blocked by something concrete the user must supply.
 
 ## 6. Unattended turns: commit locally, defer the push
 

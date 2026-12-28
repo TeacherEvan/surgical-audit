@@ -64,6 +64,9 @@ Rules that keep the probe honest:
 - **Silent zero.** A probe that finds zero segments may be hooked to the wrong canvas id, or the page may have swapped canvases on navigation. Print the per-canvas id keys alongside the numbers so "0" is distinguishable from "not observed".
 - **`pkill -f` matches your own command line.** `pkill -f "http-server -p 8123"` terminates the shell that is running the `pkill`, because the pattern appears in that shell's own argv (exit `-15`, truncated output, no error message). Bracket one character — `pkill -f "[h]ttp-server -p 812"` — or kill by PID taken from `ss -lntp`.
 - **Single-sample flattery.** Sample at least two full animation cycles; a streak bug that fires on wrap can be absent from a short, lucky window.
+- **Service-worker shell staleness after an edit.** In a PWA that precaches cache-first, a plain reload in the probe browser still runs the previous build. Before reloading an edited app, unregister the workers and delete the caches from the page (`navigator.serviceWorker.getRegistrations()` → `unregister()`, `caches.keys()` → `caches.delete()`); helpers that await a returned promise accept an async IIFE, or use a fresh profile.
+- **Fixed sleeps miss late timers under automation.** A page timer of ~1.1 s can fire anywhere between 1.3 s and 1.9 s under CDP-driven automation; a `sleep(1.25)` loop then reads the previous item's now-disabled controls and each click silently no-ops (it reads like an app bug: the score stops climbing). Poll for the ready signal — control enabled, or state index changed — with a timeout, then assert the answer actually registered.
+- **Repeating one item proves nothing about layout stability.** Reserved-height blocks (word grids, HUD rows, insight slots) must be measured across 5+ **distinct** items, long and short, at desktop and 390 px; identical heights across different items is the proof, the same item twice is not.
 
 ---
 
